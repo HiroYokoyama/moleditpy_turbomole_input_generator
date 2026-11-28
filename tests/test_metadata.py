@@ -24,7 +24,7 @@ def _metadata():
 def test_plugin_metadata():
     meta = _metadata()
     assert meta["PLUGIN_NAME"] == "TURBOMOLE Input Generator"
-    assert meta["PLUGIN_VERSION"] == "0.1.0"
+    assert meta["PLUGIN_VERSION"] == "0.1.1"
     assert meta["PLUGIN_LICENSE"] == "LGPL-3.0-or-later"
     assert meta["PLUGIN_SUPPORTED_MOLEDITPY_VERSION"] == ">=5.0.0, <6.0.0"
 

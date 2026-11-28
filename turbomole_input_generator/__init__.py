@@ -11,8 +11,10 @@ notes and the deliberate differences.
 
 import logging
 
+logger = logging.getLogger(__name__)
+
 PLUGIN_NAME = "TURBOMOLE Input Generator"
-PLUGIN_VERSION = "0.1.0"
+PLUGIN_VERSION = "0.1.1"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Input generator for TURBOMOLE. Writes the coord and control files "
@@ -70,8 +72,8 @@ def _coerce_molecule(molecule):
     if hasattr(molecule, "GetAtoms") and hasattr(molecule, "GetConformer"):
         try:
             return _atoms_from_rdkit_mol(molecule)
-        except Exception as exc:  # pragma: no cover - host object guard
-            logging.warning("%s: could not read the molecule: %s", PLUGIN_NAME, exc)
+        except Exception as exc:  # noqa: BLE001  # pragma: no cover - host object guard
+            logger.warning("%s: could not read the molecule: %s", PLUGIN_NAME, exc)
             return [], 0, 1
     if isinstance(molecule, dict):
         atoms = molecule.get("atoms") or []
@@ -97,14 +99,14 @@ def _extract_molecule(context=None, main_window=None):
     if context is not None:
         try:
             molecule = getattr(context, "current_molecule", None)
-        except Exception:  # pragma: no cover - host API guard
+        except Exception:  # noqa: BLE001  # pragma: no cover - host API guard
             molecule = None
         if molecule is None:
             getter = getattr(context, "get_current_molecule", None)
             if getter is not None:
                 try:
                     molecule = getter()
-                except Exception:  # context may raise when nothing is loaded
+                except Exception:  # noqa: BLE001  # context may raise when nothing is loaded
                     molecule = None
     if molecule is None and main_window is not None:
         molecule = getattr(main_window, "current_mol", None)
@@ -119,7 +121,7 @@ def _main_window(context, main_window=None):
         if getter is not None:
             try:
                 return getter()
-            except Exception:  # pragma: no cover - host API guard
+            except Exception:  # noqa: BLE001  # pragma: no cover - host API guard
                 return None
     return None
 

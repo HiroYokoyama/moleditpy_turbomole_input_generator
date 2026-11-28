@@ -21,8 +21,10 @@ the repository root for the verified table, sources and the excluded
    TURBOMOLE run before the inputs are trusted blindly.
 """
 
+from __future__ import annotations
+
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
 
 #: Angstrom -> bohr conversion factor (1 / 0.529177210903).
 ANGSTROM_TO_BOHR = 1.8897261246257702
@@ -128,7 +130,7 @@ def atomic_number(atom) -> int:
     return _ELEMENTS.index(element_symbol(atom))
 
 
-def atom_xyz(atom) -> Tuple[float, float, float]:
+def atom_xyz(atom) -> tuple[float, float, float]:
     """Extract (x, y, z) in Angstrom from a mapping or object atom spec."""
     if isinstance(atom, dict):
         if "xyz" in atom:
@@ -162,8 +164,8 @@ class TurbomoleSettings:
     symmetry: str = "c1"
     gridsize: str = "m3"  # $dft gridsize (manual default)
     scfconv: int = 7  # $scfconv (10^-scfconv Hartree)
-    scfiterlimit: Optional[int] = None  # $scfiterlimit, emitted if set
-    denconv: Optional[float] = None  # $denconv, emitted if set (see below)
+    scfiterlimit: int | None = None  # $scfiterlimit, emitted if set
+    denconv: float | None = None  # $denconv, emitted if set (see below)
     ri: bool = False  # $rij + $ricore + jbas in $atoms
     ricore: int = 500  # $ricore, MB, only used when ri is true
     marij: bool = False  # $marij (multipole-accelerated RI-J; needs ri)
@@ -175,20 +177,20 @@ class TurbomoleSettings:
     scs: str = "none"  # one of SCS_MODES (MP2 only)
     freeze: str = "none"  # one of FREEZE_MODES (correlated runs)
     freeze_core: int = 0  # core orbitals for freeze == "implicit"
-    maxcor: Optional[int] = None  # $maxcor, MB (correlated runs)
+    maxcor: int | None = None  # $maxcor, MB (correlated runs)
     exc_states: int = 0  # $excitations nexc for ricc2 excited states
     exc_triplet: bool = False  # $excitations multiplicity=3 instead of 1
     tddft: str = "none"  # one of TDDFT_MODES (escf)
     tddft_triplet: bool = False  # rpat/cist instead of rpas/ciss
     tddft_nstates: int = 5  # $soes all <n>
     cosmo: bool = False  # $cosmo group
-    cosmo_epsilon: Optional[float] = None  # epsilon= inside $cosmo
-    cosmo_solvent: Optional[str] = None  # solvent= inside $cosmo
-    cosmo_refind: Optional[float] = None  # refind= inside $cosmo
+    cosmo_epsilon: float | None = None  # epsilon= inside $cosmo
+    cosmo_solvent: str | None = None  # solvent= inside $cosmo
+    cosmo_refind: float | None = None  # refind= inside $cosmo
     cosmo_out: bool = False  # $cosmo_out file=... (COSMO-RS input)
     pop: str = "none"  # one of POP_MODES ($pop)
     pointval: str = "none"  # one of POINTVAL_MODES ($pointval)
-    fixed_atoms: Tuple[int, ...] = field(default_factory=tuple)
+    fixed_atoms: tuple[int, ...] = field(default_factory=tuple)
 
     def validate(self) -> None:
         if self.functional not in FUNCTIONALS:
@@ -262,7 +264,7 @@ class TurbomoleSettings:
         """Number of unpaired electrons for $atomdens (multiplicity - 1)."""
         return self.multiplicity - 1
 
-    def effective_denconv(self) -> Optional[float]:
+    def effective_denconv(self) -> float | None:
         """The $denconv to emit: explicit value wins; otherwise the
         manual-recommended tightened defaults apply -- 1e-6 or tighter
         before ricc2 (section 9.3) and 1e-7 before escf (section 8.4).
@@ -305,7 +307,7 @@ def format_control(atoms: Sequence, settings: TurbomoleSettings) -> str:
     references the geometry via ``$coord file=coord``.
     """
     settings.validate()
-    lines: List[str] = []
+    lines: list[str] = []
     lines.append("$title")
     lines.append(f"   {settings.title}" if settings.title else "   TURBOMOLE input")
     lines.append("$coord file=coord")
@@ -427,7 +429,7 @@ def format_control(atoms: Sequence, settings: TurbomoleSettings) -> str:
     return "\n".join(lines) + "\n"
 
 
-def generate(atoms: Sequence, settings: TurbomoleSettings) -> Dict[str, str]:
+def generate(atoms: Sequence, settings: TurbomoleSettings) -> dict[str, str]:
     """Generate the job directory as a ``{filename: text}`` dict.
 
     Only ``coord`` and ``control`` are needed: the basis and auxiliary
@@ -447,7 +449,7 @@ def generate(atoms: Sequence, settings: TurbomoleSettings) -> Dict[str, str]:
     }
 
 
-def run_commands(settings: TurbomoleSettings) -> List[str]:
+def run_commands(settings: TurbomoleSettings) -> list[str]:
     """Shell commands that run the generated job, per job type.
 
     The job type lives in the driver, not in the control file.  No
@@ -456,7 +458,7 @@ def run_commands(settings: TurbomoleSettings) -> List[str]:
     generator deliberately does not pick one.
     """
     scf = "ridft" if settings.ri else "dscf"
-    post: List[str] = []
+    post: list[str] = []
     if settings.corr != "none":
         post.append("ricc2 > ricc2.out")
     if settings.tddft != "none":

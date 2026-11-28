@@ -1,0 +1,1 @@
+{"archive":"turbomole_input_generator_{version}.zip","assets":["turbomole_input_generator_{version}.zip"],"exclude":["*/__pycache__/*","*/.git/*"],"include":["README.md","LICENSE","COPYING","LICENSING.md"],"package":"turbomole_input_generator","source":"turbomole_input_generator/__init__.py","title":"TURBOMOLE Input Generator"}

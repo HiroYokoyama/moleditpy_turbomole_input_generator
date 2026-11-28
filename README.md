@@ -4,7 +4,7 @@
 [![MoleditPy](https://img.shields.io/badge/MoleditPy->=5.0.0-3577F7)](https://github.com/HiroYokoyama/python_molecular_editor)
 [![GitHub tag](https://img.shields.io/github/v/tag/HiroYokoyama/moleditpy_turbomole_input_generator?label=version)](https://github.com/HiroYokoyama/moleditpy_turbomole_input_generator/tags)
 
-A plugin for MoleditPy that writes TURBOMOLE input for the molecule in
+A plugin for MoleditPy that writes [TURBOMOLE](https://www.turbomole.org/) input for the molecule in
 the editor: the `coord` and `control` files that make up a TURBOMOLE job
 directory.
 

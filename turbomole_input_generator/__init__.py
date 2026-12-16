@@ -14,7 +14,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 PLUGIN_NAME = "TURBOMOLE Input Generator"
-PLUGIN_VERSION = "0.1.1"
+PLUGIN_VERSION = "0.1.2"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Input generator for TURBOMOLE. Writes the coord and control files "
@@ -25,7 +25,7 @@ PLUGIN_DESCRIPTION = (
 PLUGIN_CATEGORY = "Export"
 PLUGIN_TAGS = ["DFT", "Generator"]
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
-PLUGIN_SUPPORTED_PYTHON_VERSION = ">=3.9, <3.15"
+PLUGIN_SUPPORTED_PYTHON_VERSION = ">=3.9"
 PLUGIN_DEPENDENCIES = ["PySide6-Essentials"]
 PLUGIN_LICENSE = "LGPL-3.0-or-later"
 

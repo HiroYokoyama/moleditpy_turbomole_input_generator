@@ -226,28 +226,26 @@ class TurbomoleSettings:
             raise ValueError(f"Unknown SCS mode {self.scs!r}; choose one of {SCS_MODES}")
         if self.scs != "none" and self.corr != "mp2":
             raise ValueError("$ricc2 scs/sos are only valid with MP2")
-        if self.job == "opt" and self.corr != "none":
-            if self.corr not in CORR_GRADIENT_METHODS:
-                raise ValueError(
-                    "Geometry optimisation with ricc2 is available for RI-MP2 "
-                    "and CC2 only. Optimise without a ricc2 model first, then "
-                    f"run {self.corr} as a single point"
-                )
-        if self.job == "freq" and self.corr != "none":
-            if self.corr not in CORR_GRADIENT_METHODS:
-                raise ValueError(
-                    "Frequencies with ricc2 are available for RI-MP2 and CC2 "
-                    "only: NumForce needs their gradients"
-                )
-        if self.job in ("opt", "freq") and self.corr != "none":
-            if self.ri:
-                # The manual excludes RI-J references from ricc2 gradients
-                # (only no RI, or RI-JK, which this plugin does not write).
-                kind = "optimisations" if self.job == "opt" else "frequencies"
-                raise ValueError(
-                    f"RI-MP2 and CC2 {kind} need an SCF without RI-J. "
-                    "Turn the RI approximation off"
-                )
+        no_gradient = self.corr not in ("none", *CORR_GRADIENT_METHODS)
+        if self.job == "opt" and no_gradient:
+            raise ValueError(
+                "Geometry optimisation with ricc2 is available for RI-MP2 "
+                "and CC2 only. Optimise without a ricc2 model first, then "
+                f"run {self.corr} as a single point"
+            )
+        if self.job == "freq" and no_gradient:
+            raise ValueError(
+                "Frequencies with ricc2 are available for RI-MP2 and CC2 "
+                "only: NumForce needs their gradients"
+            )
+        if self.job in ("opt", "freq") and self.corr != "none" and self.ri:
+            # The manual excludes RI-J references from ricc2 gradients
+            # (only no RI, or RI-JK, which this plugin does not write).
+            kind = "optimisations" if self.job == "opt" else "frequencies"
+            raise ValueError(
+                f"RI-MP2 and CC2 {kind} need an SCF without RI-J. "
+                "Turn the RI approximation off"
+            )
         if self.freeze not in FREEZE_MODES:
             raise ValueError(
                 f"Unknown freeze mode {self.freeze!r}; choose one of {FREEZE_MODES}"

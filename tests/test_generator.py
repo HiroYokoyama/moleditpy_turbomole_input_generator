@@ -304,3 +304,53 @@ def test_cosmo_out_requires_cosmo():
         _control(cosmo_out=True)
     control = _control(cosmo=True, cosmo_out=True)
     assert "$cosmo_out\n   file=result.cosmo" in control
+
+
+@pytest.mark.parametrize("corr", ["mp2", "cc2"])
+def test_correlated_optimisation_runs_jobex_at_the_ricc2_level(corr):
+    # Plain jobex optimises at the scf level: ricc2 would only be a
+    # single point on the HF geometry.
+    settings = TurbomoleSettings(corr=corr, job="opt")
+    assert run_commands(settings) == ["jobex -level cc2 > jobex.out"]
+    assert f"geoopt model={corr}" in generate(ATOMS, settings)["control"]
+
+
+def test_correlated_optimisation_keeps_the_tddft_step():
+    settings = TurbomoleSettings(corr="mp2", job="opt", tddft="rpa")
+    assert run_commands(settings) == [
+        "jobex -level cc2 > jobex.out",
+        "escf > escf.out",
+    ]
+
+
+def test_correlated_optimisation_refuses_an_rij_reference():
+    settings = TurbomoleSettings(corr="cc2", job="opt", ri=True)
+    with pytest.raises(ValueError, match="without RI-J"):
+        generate(ATOMS, settings)
+    with pytest.raises(ValueError, match="without RI-J"):
+        run_commands(settings)
+    # A single point on an RI-J reference is fine.
+    assert run_commands(TurbomoleSettings(corr="cc2", ri=True)) == [
+        "ridft > ridft.out",
+        "ricc2 > ricc2.out",
+    ]
+
+
+@pytest.mark.parametrize("corr", ["adc(2)", "ccs", "cis", "cis(d)"])
+def test_optimisation_refuses_ricc2_models_without_gradients(corr):
+    settings = TurbomoleSettings(corr=corr, job="opt")
+    with pytest.raises(ValueError, match="RI-MP2 and CC2 only"):
+        generate(ATOMS, settings)
+    with pytest.raises(ValueError, match="RI-MP2 and CC2 only"):
+        run_commands(settings)
+
+
+@pytest.mark.parametrize("corr", ["mp2", "cc2", "adc(2)", "ccs", "cis", "cis(d)"])
+def test_ricc2_models_get_a_hartree_fock_reference(corr):
+    # B3LYP is the default method, so this is what a user gets who only
+    # picks the ricc2 model.
+    control = _control(corr=corr, dispersion="disp3-bj")
+    assert "$dft" not in control
+    assert "functional" not in control
+    assert "$disp" not in control
+    assert f"$ricc2\n   {corr}\n" in control

@@ -14,7 +14,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 PLUGIN_NAME = "TURBOMOLE Input Generator"
-PLUGIN_VERSION = "0.1.3"
+PLUGIN_VERSION = "0.1.4"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Input generator for TURBOMOLE. Writes the coord and control files "
@@ -30,6 +30,14 @@ PLUGIN_DEPENDENCIES = ["PySide6-Essentials"]
 PLUGIN_LICENSE = "LGPL-3.0-or-later"
 
 _context = None  # Stored from initialize() so callbacks can use the context
+
+
+def _is_ghost(atom):
+    """Whether the XYZ Editor marked this atom as a ghost (C:, C-Bq, Bq)."""
+    if not (hasattr(atom, "HasProp") and atom.HasProp("custom_symbol")):
+        return False
+    symbol = atom.GetProp("custom_symbol").strip().upper()
+    return symbol == "BQ" or symbol.endswith((":", "-BQ"))
 
 
 def _atoms_from_rdkit_mol(mol):
@@ -56,6 +64,10 @@ def _atoms_from_rdkit_mol(mol):
                 "z": float(pos.z),
             }
         )
+        if _is_ghost(atom):
+            # Refused by the generator, with the reason in the preview.
+            atoms[-1]["ghost"] = True
+            continue
         total_electrons += atom.GetAtomicNum()
         unpaired += atom.GetNumRadicalElectrons()
         charge += atom.GetFormalCharge()

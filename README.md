@@ -22,7 +22,7 @@ the job directory.
 | Dispersion | DFT-D3 (zero / BJ damping / BJ + three-body), DFT-D4 |
 | RI approximation | `$rij` + `$ricore` + `jbas` in `$atoms`, MARI-J (`$marij`) |
 | Correlated | RI-MP2, CC2, ADC(2), CCS, CIS, CIS(D) via `$ricc2`, with SCS/SOS (MP2), `$freeze`, `$maxcor`, `$excitations` |
-| Excited states | TDDFT via escf: RPA (`$scfinstab rpas`/`rpat`) or TDA/CIS (`ciss`/`cist`), `$soes` |
+| Excited states | TDDFT via escf: RPA (`$scfinstab rpas`/`rpat`) or TDA/CIS (`ciss`/`cist`), `urpa`/`ucis` for open shells, `$soes` |
 | Open shell | `$uhf`, explicit `$closed shells` occupation (C1) |
 | SCF help | `$scfdamp` for difficult cases |
 | Solvent | COSMO (`$cosmo`, optional `epsilon=` / `solvent=`), COSMO-RS file (`$cosmo_out`) |
@@ -48,7 +48,9 @@ jobex > jobex.out        # or: jobex -ri          (with RI)
 jobex -level cc2 > jobex.out   # at the RI-MP2 or CC2 level
 
 # Vibrational frequencies, after a converged SCF / optimisation
-aoforce > aoforce.out    # numerical alternative: NumForce
+aoforce > aoforce.out    # HF and DFT
+ricc2 > ricc2.out        # RI-MP2 and CC2: gradient first, then
+NumForce -central -level cc2 > numforce.out
 
 # Correlated single point (RI-MP2 / CC2 / ...), after the SCF
 ricc2 > ricc2.out

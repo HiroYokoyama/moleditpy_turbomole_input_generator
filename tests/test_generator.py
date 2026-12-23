@@ -117,8 +117,7 @@ def test_cosmo_bare_and_epsilon():
 def test_opt_adds_optimize_and_forceapprox():
     control = generate(ATOMS, TurbomoleSettings(job="opt"))["control"]
     assert "$optimize" in control
-    assert "$forceapprox" in control
-    assert "file=forceapprox" in control
+    assert "$forceapprox file=forceapprox\n" in control
     sp = generate(ATOMS, TurbomoleSettings(job="sp"))["control"]
     assert "$optimize" not in sp
 
@@ -303,7 +302,7 @@ def test_cosmo_out_requires_cosmo():
     with pytest.raises(ValueError):
         _control(cosmo_out=True)
     control = _control(cosmo=True, cosmo_out=True)
-    assert "$cosmo_out\n   file=result.cosmo" in control
+    assert "$cosmo_out file=result.cosmo\n" in control
 
 
 @pytest.mark.parametrize("corr", ["mp2", "cc2"])
@@ -354,3 +353,53 @@ def test_ricc2_models_get_a_hartree_fock_reference(corr):
     assert "functional" not in control
     assert "$disp" not in control
     assert f"$ricc2\n   {corr}\n" in control
+
+
+@pytest.mark.parametrize("corr", ["mp2", "cc2"])
+def test_correlated_frequencies_use_numforce(corr):
+    # aoforce would give the frequencies of the HF reference.
+    settings = TurbomoleSettings(corr=corr, job="freq")
+    assert run_commands(settings) == [
+        "dscf > dscf.out",
+        "ricc2 > ricc2.out",
+        "NumForce -central -level cc2 > numforce.out",
+    ]
+    assert f"geoopt model={corr}" in generate(ATOMS, settings)["control"]
+    with pytest.raises(ValueError, match="frequencies need an SCF without RI-J"):
+        generate(ATOMS, TurbomoleSettings(corr=corr, job="freq", ri=True))
+
+
+@pytest.mark.parametrize("corr", ["adc(2)", "ccs", "cis", "cis(d)"])
+def test_frequencies_refuse_ricc2_models_without_gradients(corr):
+    with pytest.raises(ValueError, match="RI-MP2 and CC2 only"):
+        run_commands(TurbomoleSettings(corr=corr, job="freq"))
+
+
+def test_frequencies_keep_the_tddft_step():
+    assert run_commands(TurbomoleSettings(job="freq", tddft="rpa")) == [
+        "dscf > dscf.out",
+        "aoforce > aoforce.out",
+        "escf > escf.out",
+    ]
+
+
+@pytest.mark.parametrize("mode, keyword", [("rpa", "urpa"), ("tda", "ucis")])
+def test_open_shell_tddft_uses_the_unrestricted_keywords(mode, keyword):
+    triplet = _control(tddft=mode, multiplicity=3)
+    assert f"$scfinstab {keyword}\n" in triplet
+    assert f"$scfinstab {keyword}\n" in _control(tddft=mode, uhf=True)
+    with pytest.raises(ValueError, match="closed-shell"):
+        _control(tddft=mode, multiplicity=3, tddft_triplet=True)
+
+
+@pytest.mark.parametrize(
+    "charge, multiplicity", [(1, 1), (0, 2), (10, 3), (11, 2), (0, 13)]
+)
+def test_impossible_multiplicity_is_refused(charge, multiplicity):
+    with pytest.raises(ValueError, match="is not possible with"):
+        _control(atoms=WATER, charge=charge, multiplicity=multiplicity)
+
+
+def test_ghost_atoms_are_refused():
+    with pytest.raises(ValueError, match="ghost atoms"):
+        generate([*WATER, {**ATOMS[0], "ghost": True}], TurbomoleSettings())

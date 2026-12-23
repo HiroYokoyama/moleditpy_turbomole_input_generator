@@ -56,3 +56,49 @@ def test_optimisation_command_follows_the_ricc2_model(dialog):
     dialog.corr_combo.setCurrentText("ADC(2)")
     assert "RI-MP2 and CC2 only" in dialog.control_preview.toPlainText()
     assert dialog.run_label.text() == ""
+
+
+def test_tddft_triplet_box_is_for_closed_shells(dialog):
+    dialog.tddft_combo.setCurrentIndex(1)
+    dialog.tddft_triplet_check.setChecked(True)
+    assert "$scfinstab rpat" in dialog.control_preview.toPlainText()
+    dialog.mult_spin.setValue(3)
+    assert not dialog.tddft_triplet_check.isEnabled()
+    assert "$scfinstab urpa" in dialog.control_preview.toPlainText()
+
+
+def test_refused_settings_clear_both_previews(dialog):
+    assert dialog.coord_preview.toPlainText()
+    dialog.charge_spin.setValue(1)
+    assert "is not possible with 9 electrons" in dialog.control_preview.toPlainText()
+    assert dialog.coord_preview.toPlainText() == ""
+
+
+@pytest.mark.parametrize("existing", ["control", "coord"])
+def test_used_job_folder_is_not_overwritten_unasked(
+    dialog, monkeypatch, tmp_path, existing
+):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    buttons = QMessageBox.StandardButton
+    answers, defaults = [buttons.No, buttons.Yes], []
+
+    def question(parent, title, text, choices, default):
+        assert existing in text
+        defaults.append(default)
+        return answers.pop(0)
+
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path)
+    )
+    monkeypatch.setattr(QMessageBox, "question", question)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    (tmp_path / existing).write_text("result", encoding="utf-8")
+
+    dialog._save()
+    assert [path.name for path in tmp_path.iterdir()] == [existing]
+    assert (tmp_path / existing).read_text(encoding="utf-8") == "result"
+    dialog._save()
+    assert (tmp_path / "control").read_bytes().endswith(b"$end\n")
+    assert (tmp_path / "coord").read_bytes().startswith(b"$coord\n")
+    assert defaults == [buttons.No, buttons.No]

@@ -105,3 +105,25 @@ def test_extract_from_main_window_rdkit_mol():
 def test_extract_with_nothing_loaded():
     assert plugin._extract_molecule() == ([], 0, 1)
     assert plugin._extract_molecule(_FakeContext(None)) == ([], 0, 1)
+
+
+class _LabelledAtom(_FakeRDKitAtom):
+    """Atom that the XYZ Editor gave a label."""
+
+    def __init__(self, symbol, number, label):
+        super().__init__(symbol, number)
+        self._label = label
+
+    def HasProp(self, name):
+        return name == "custom_symbol"
+
+    def GetProp(self, name):
+        return self._label
+
+
+def test_ghost_atoms_are_marked_and_have_no_electrons():
+    molecule = _FakeRDKitMol()
+    molecule._atoms = [_LabelledAtom("H", 1, "H:"), _LabelledAtom("He", 2, "He1")]
+    atoms, charge, multiplicity = plugin._atoms_from_rdkit_mol(molecule)
+    assert [atom.get("ghost", False) for atom in atoms] == [True, False]
+    assert (charge, multiplicity) == (0, 1)

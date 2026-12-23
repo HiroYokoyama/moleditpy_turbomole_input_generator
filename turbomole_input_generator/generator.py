@@ -233,11 +233,19 @@ class TurbomoleSettings:
                     "and CC2 only. Optimise without a ricc2 model first, then "
                     f"run {self.corr} as a single point"
                 )
+        if self.job == "freq" and self.corr != "none":
+            if self.corr not in CORR_GRADIENT_METHODS:
+                raise ValueError(
+                    "Frequencies with ricc2 are available for RI-MP2 and CC2 "
+                    "only: NumForce needs their gradients"
+                )
+        if self.job in ("opt", "freq") and self.corr != "none":
             if self.ri:
                 # The manual excludes RI-J references from ricc2 gradients
                 # (only no RI, or RI-JK, which this plugin does not write).
+                kind = "optimisations" if self.job == "opt" else "frequencies"
                 raise ValueError(
-                    "RI-MP2 and CC2 optimisations need an SCF without RI-J. "
+                    f"RI-MP2 and CC2 {kind} need an SCF without RI-J. "
                     "Turn the RI approximation off"
                 )
         if self.freeze not in FREEZE_MODES:
@@ -261,6 +269,11 @@ class TurbomoleSettings:
             raise ValueError(
                 f"Unknown TDDFT mode {self.tddft!r}; choose one of {TDDFT_MODES}"
             )
+        if self.tddft != "none" and self.tddft_triplet and self.unrestricted:
+            raise ValueError(
+                "TDDFT triplets are for closed-shell molecules. Excitations of "
+                "an unrestricted reference are not separated by spin"
+            )
         if self.tddft_nstates < 1:
             raise ValueError("$soes state count must be >= 1")
         if self.marij and not self.ri:
@@ -281,6 +294,11 @@ class TurbomoleSettings:
     def unpaired(self) -> int:
         """Number of unpaired electrons for $atomdens (multiplicity - 1)."""
         return self.multiplicity - 1
+
+    @property
+    def unrestricted(self) -> bool:
+        """Whether the SCF reference is spin-unrestricted."""
+        return self.uhf or self.multiplicity != 1
 
     @property
     def reference(self) -> str:
@@ -399,7 +417,7 @@ def format_control(atoms: Sequence, settings: TurbomoleSettings) -> str:
         lines.append(f"   {settings.corr}")
         if settings.scs != "none":
             lines.append(f"   {settings.scs}")
-        if settings.job == "opt" and settings.corr in CORR_GRADIENT_METHODS:
+        if settings.job != "sp" and settings.corr in CORR_GRADIENT_METHODS:
             lines.append(f"   geoopt model={settings.corr}")
         if settings.freeze == "defcore":
             lines.append("$freeze")
@@ -416,7 +434,11 @@ def format_control(atoms: Sequence, settings: TurbomoleSettings) -> str:
                 f"{3 if settings.exc_triplet else 1} nexc={settings.exc_states}"
             )
     if settings.tddft != "none":
-        if settings.tddft == "rpa":
+        if settings.unrestricted:
+            lines.append(
+                "$scfinstab urpa" if settings.tddft == "rpa" else "$scfinstab ucis"
+            )
+        elif settings.tddft == "rpa":
             lines.append(
                 "$scfinstab rpat" if settings.tddft_triplet else "$scfinstab rpas"
             )
@@ -436,8 +458,7 @@ def format_control(atoms: Sequence, settings: TurbomoleSettings) -> str:
             lines.append(f"   refind={settings.cosmo_refind:g}")
         if settings.cosmo_out:
             # COSMO-RS (COSMOtherm) input file (section 25.2.15).
-            lines.append("$cosmo_out")
-            lines.append("   file=result.cosmo")
+            lines.append("$cosmo_out file=result.cosmo")
     if settings.pop in ("npa", "both"):
         lines.append("$pop npa")
     if settings.pop in ("wiberg", "both"):
@@ -454,10 +475,29 @@ def format_control(atoms: Sequence, settings: TurbomoleSettings) -> str:
         lines.append("$optimize")
         lines.append("   internal  on")
         lines.append("   cartesian off")
-        lines.append("$forceapprox")
-        lines.append("   file=forceapprox")
+        lines.append("$forceapprox file=forceapprox")
     lines.append("$end")
     return "\n".join(lines) + "\n"
+
+
+def _check_atoms(atoms: Sequence, settings: TurbomoleSettings) -> None:
+    """Refuse ghost atoms and a multiplicity the electrons cannot have."""
+    if any(isinstance(atom, dict) and atom.get("ghost") for atom in atoms):
+        raise ValueError(
+            "The molecule has ghost atoms, which this plugin cannot write. "
+            "Remove them, or use the jobbsse script of TURBOMOLE for a "
+            "counterpoise correction"
+        )
+    electrons = total_electrons(atoms, settings.charge)
+    if (
+        electrons < 0
+        or settings.unpaired > electrons
+        or (electrons - settings.unpaired) % 2
+    ):
+        raise ValueError(
+            f"Multiplicity {settings.multiplicity} is not possible with "
+            f"{electrons} electrons (charge {settings.charge})"
+        )
 
 
 def generate(atoms: Sequence, settings: TurbomoleSettings) -> dict[str, str]:
@@ -474,6 +514,7 @@ def generate(atoms: Sequence, settings: TurbomoleSettings) -> dict[str, str]:
     if not atoms:
         raise ValueError("Cannot generate TURBOMOLE input for an empty molecule")
     settings.validate()
+    _check_atoms(atoms, settings)
     return {
         "coord": format_coord(atoms, settings.fixed_atoms),
         "control": format_control(atoms, settings),
@@ -508,7 +549,12 @@ def run_commands(settings: TurbomoleSettings) -> list[str]:
         return [f"{jobex} > jobex.out"] + post
     if settings.job == "freq":
         # Frequencies are a post-SCF step: converge the SCF (or finish
-        # the optimisation) first, then run aoforce.  NumForce is the
-        # numerical alternative for methods without analytic Hessians.
-        return [f"{scf} > {scf}.out", "aoforce > aoforce.out"]
+        # the optimisation) first, then run aoforce.  The ricc2 models
+        # have no analytic Hessian: NumForce differentiates the gradients
+        # and needs the file "gradient" of the ricc2 run before it. Its
+        # level is "cc2" for RI-MP2 too, as for jobex.
+        if settings.corr != "none":
+            commands = [post[0], "NumForce -central -level cc2 > numforce.out"]
+            return [f"{scf} > {scf}.out"] + commands + post[1:]
+        return [f"{scf} > {scf}.out", "aoforce > aoforce.out"] + post
     raise ValueError(f"Unknown job type {settings.job!r}")

@@ -41,7 +41,7 @@ from .generator import (
 _JOB_LABELS = {
     "Single Point": "sp",
     "Geometry Optimisation (jobex)": "opt",
-    "Frequencies (aoforce, after SCF)": "freq",
+    "Frequencies (aoforce / NumForce)": "freq",
 }
 
 _DISPERSION_LABELS = {
@@ -260,6 +260,9 @@ class TurbomoleInputDialog(QDialog):
         layout.addLayout(buttons)
 
         self.corr_combo.currentIndexChanged.connect(self._corr_changed)
+        self.mult_spin.valueChanged.connect(self._reference_changed)
+        self.uhf_check.stateChanged.connect(self._reference_changed)
+        self._reference_changed()
 
         # Live preview: every control refreshes it, like the other
         # non-Pro generators.
@@ -287,6 +290,11 @@ class TurbomoleInputDialog(QDialog):
         for combo, text in zip(combos, texts):
             combo.setCurrentText(text)
             combo.setEnabled(not correlated)
+
+    def _reference_changed(self):
+        """Offer TDDFT triplets for a closed-shell reference only."""
+        closed = self.mult_spin.value() == 1 and not self.uhf_check.isChecked()
+        self.tddft_triplet_check.setEnabled(closed)
 
     def _all_controls(self):
         return (
@@ -349,7 +357,8 @@ class TurbomoleInputDialog(QDialog):
             exc_states=self.exc_states_spin.value(),
             exc_triplet=self.exc_triplet_check.isChecked(),
             tddft=_TDDFT_LABELS[self.tddft_combo.currentText()],
-            tddft_triplet=self.tddft_triplet_check.isChecked(),
+            tddft_triplet=self.tddft_triplet_check.isEnabled()
+            and self.tddft_triplet_check.isChecked(),
             tddft_nstates=self.tddft_nstates_spin.value(),
             cosmo=self.cosmo_check.isChecked(),
             cosmo_epsilon=float(epsilon_text) if epsilon_text else None,
@@ -375,7 +384,8 @@ class TurbomoleInputDialog(QDialog):
             self.run_label.setText(f"Run with:\n{cmds}")
         except (ValueError, TypeError) as exc:
             self.control_preview.setPlainText(f"Error: {exc}")
-            # The commands of the previous settings must not stay on screen.
+            # Nothing of the previous settings may stay on screen.
+            self.coord_preview.clear()
             self.run_label.clear()
 
     def _save(self):
@@ -392,8 +402,23 @@ class TurbomoleInputDialog(QDialog):
         except ValueError as exc:
             QMessageBox.critical(self, "Invalid Settings", str(exc))
             return
+        existing = [
+            name for name in files if os.path.exists(os.path.join(directory, name))
+        ]
+        if existing and QMessageBox.question(
+            self,
+            PLUGIN_NAME,
+            f"This folder already has {' and '.join(existing)}. They may hold "
+            "results of an earlier job, such as an optimised geometry. "
+            "Replace them?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            return
         for name, text in files.items():
-            with open(os.path.join(directory, name), "w", encoding="utf-8") as fh:
+            with open(
+                os.path.join(directory, name), "w", encoding="utf-8", newline="\n"
+            ) as fh:
                 fh.write(text)
         QMessageBox.information(
             self,

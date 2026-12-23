@@ -42,13 +42,13 @@ module run afterwards, not by a keyword.
 | ricc2 excitations | `$excitations` + `irrep=a multiplicity=1|3 nexc=<n>` (C1 irrep `a`) | §25.2.23 (8.0) |
 | Correlating aux basis | **not emitted**: with `$cbas` absent the aux basis is auto-assigned with the same name as the orbital basis | §9.3 (8.0) |
 | Auto `$denconv` | correlated run → `1.0e-06`, TDDFT run → `1.0e-07`, unless explicitly set (manual-recommended SCF tightening before ricc2 / escf) | §9.3 (8.0), §8.4 (8.1) |
-| TDDFT (escf) | `$scfinstab rpas` (RPA, singlet) / `rpat` (triplet), `ciss` / `cist` (TDA); `$soes` + `all <n>`; run module `escf` after the SCF | §25.2.20 (8.1), §8.4 (8.1) |
+| TDDFT (escf) | `$scfinstab rpas` (RPA, singlet) / `rpat` (triplet), `ciss` / `cist` (TDA), and `urpa` / `ucis` for a spin-unrestricted reference (§8.4.6, 8.0); `$soes` + `all <n>`; run module `escf` after the SCF | §25.2.20 (8.1), §8.4 (8.1) |
 | COSMO | bare `$cosmo` (manual-recommended), optionally `epsilon=`, `solvent=`, `refind=` inside the group | §25.2.14 (8.0), §21.2 (8.0) |
-| COSMO-RS | `$cosmo_out` + `file=result.cosmo` (the .cosmo file COSMOtherm reads); needs COSMO on | §25.2.15 (8.1) |
+| COSMO-RS | `$cosmo_out file=result.cosmo` on one line (the .cosmo file COSMOtherm reads); needs COSMO on | §25.2.15 (8.1) |
 | Population | `$pop npa`, `$pop wiberg` (separate lines, as in the manual's example) | §25.2.31 (8.1) |
 | Grid output | bare `$pointval` (density → td.plt), `$pointval fmt=cub` (Gaussian cube), `$pointval pot` (electrostatic potential) | §25.2.31 (8.1) |
 | Optimisation | same control as SP + `$optimize` with documented defaults (`internal on`, `cartesian off`, §25.2.26) + `$forceapprox file=forceapprox` (§25.2.5); run with `jobex` / `jobex -ri` (§5.1) | as cited |
-| Frequencies | post-SCF module run: `aoforce` (analytic, HF/DFT) or `NumForce` (numerical); no control keyword needed | Ch. 15 (8.0), §25.2.17 |
+| Frequencies | post-SCF module run: `aoforce` (analytic, HF/DFT) or, for RI-MP2 and CC2, `NumForce -central -level cc2` after a `ricc2` run with the `geoopt` line (it needs the file `gradient`; ch. 15.1) | Ch. 15 (8.0), §25.2.17 |
 
 The generator returns `{"coord": ..., "control": ...}` only: basis and
 auxiliary basis are referenced by library name in `$atoms`, so no

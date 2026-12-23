@@ -103,6 +103,7 @@ class TurbomoleInputDialog(QDialog):
         )
         self.setSizeGripEnabled(True)
         self._atoms = atoms or []
+        self._scf_choice = None  # method and dispersion before a ricc2 model
         self._build_ui(charge, multiplicity)
         self._update_preview()
 
@@ -173,6 +174,10 @@ class TurbomoleInputDialog(QDialog):
         corr_form = QFormLayout(corr_group)
         self.corr_combo = QComboBox()
         self.corr_combo.addItems(list(_CORR_LABELS))
+        self.corr_combo.setToolTip(
+            "ricc2 needs a Hartree-Fock reference: Method is set to HF, "
+            "without dispersion."
+        )
         corr_form.addRow("ricc2 model:", self.corr_combo)
         self.scs_combo = QComboBox()
         self.scs_combo.addItems(list(_SCS_LABELS))
@@ -254,6 +259,8 @@ class TurbomoleInputDialog(QDialog):
         buttons.addWidget(btn_close)
         layout.addLayout(buttons)
 
+        self.corr_combo.currentIndexChanged.connect(self._corr_changed)
+
         # Live preview: every control refreshes it, like the other
         # non-Pro generators.
         for widget in self._all_controls():
@@ -265,6 +272,21 @@ class TurbomoleInputDialog(QDialog):
                 widget.valueChanged.connect(self._update_preview)
             elif isinstance(widget, QLineEdit):
                 widget.textChanged.connect(self._update_preview)
+
+    def _corr_changed(self):
+        """Show the Hartree-Fock reference that a ricc2 model is run on."""
+        correlated = _CORR_LABELS[self.corr_combo.currentText()] != "none"
+        combos = (self.functional_combo, self.dispersion_combo)
+        if correlated and self._scf_choice is None:
+            self._scf_choice = [combo.currentText() for combo in combos]
+            texts = ["HF", "None"]
+        elif not correlated and self._scf_choice is not None:
+            texts, self._scf_choice = self._scf_choice, None
+        else:
+            return
+        for combo, text in zip(combos, texts):
+            combo.setCurrentText(text)
+            combo.setEnabled(not correlated)
 
     def _all_controls(self):
         return (
@@ -353,6 +375,8 @@ class TurbomoleInputDialog(QDialog):
             self.run_label.setText(f"Run with:\n{cmds}")
         except (ValueError, TypeError) as exc:
             self.control_preview.setPlainText(f"Error: {exc}")
+            # The commands of the previous settings must not stay on screen.
+            self.run_label.clear()
 
     def _save(self):
         if not self._atoms:

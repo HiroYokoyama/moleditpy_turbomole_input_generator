@@ -45,6 +45,7 @@ dscf > dscf.out          # or: ridft > ridft.out   (with RI)
 
 # Geometry optimisation (the jobex script)
 jobex > jobex.out        # or: jobex -ri          (with RI)
+jobex -level cc2 > jobex.out   # at the RI-MP2 or CC2 level
 
 # Vibrational frequencies, after a converged SCF / optimisation
 aoforce > aoforce.out    # numerical alternative: NumForce
@@ -75,6 +76,10 @@ sources, and the list of deliberately excluded (unverified) keywords.
 
 - Hartree–Fock is requested by *omitting* the `$dft` group — there is
   no `functional hf` in TURBOMOLE.
+- A ricc2 model (RI-MP2, CC2, ...) is always written with a
+  Hartree–Fock reference, without `$dft` and dispersion. Geometry
+  optimisation is offered for RI-MP2 and CC2, without RI-J, because
+  ricc2 has no gradients for an RI-J reference.
 - `jobex`'s default optimiser differs between TURBOMOLE versions
   (statpt in 8.0, aiopt in 8.1); the plugin does not promise one.
 - The explicit `$closed shells` occupation is derived from the

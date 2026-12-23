@@ -34,9 +34,9 @@ module run afterwards, not by a keyword.
 | MARI-J | bare `$marij` (its options have defaults); emitted only with RI on — the manual's MARI-J section ties it to the RI-J run | §25.2.10 (8.0) |
 | Open shell | bare `$uhf` (directs a UHF run, overwrites closed-shell occupation) | §25.2.10 (8.0) |
 | Occupation | `$closed shells` + `a 1-<nocc> ( 2)` in C1 (irrep label `a`), nocc from the electron count — see ECP flag below | §25.2.10 (8.0) |
-| Correlated | `$ricc2` group with one model line: `mp2`, `cc2`, `adc(2)`, `ccs`, `cis`, `cis(d)`; run module `ricc2` after the SCF | §25.2.23 (8.0), §9.3 (8.0) |
+| Correlated | `$ricc2` group with one model line: `mp2`, `cc2`, `adc(2)`, `ccs`, `cis`, `cis(d)`; Hartree-Fock reference (no `$dft`, no dispersion keyword); run module `ricc2` after the SCF | §25.2.23 (8.0), §9.3 (8.0) |
 | Spin scaling | `scs` / `sos` lines inside `$ricc2` (MP2 only) | §25.2.23 (8.0) |
-| ricc2 geoopt | `geoopt model=mp2` / `geoopt model=cc2` inside `$ricc2` when the job type is optimisation | §25.2.23 (8.0) |
+| ricc2 geoopt | `geoopt model=mp2` / `geoopt model=cc2` inside `$ricc2` when the job type is optimisation; run with `jobex -level cc2` (RI-MP2 too, §9.3), never with `-ri`: ricc2 gradients need a reference without RI-J. The other models are refused | §25.2.23 (8.0) |
 | Frozen orbitals | `$freeze` + `defcore` (per-element default frozen core) or `implicit core=<n>`; correlated runs only | §25.2.4 (8.1), §9.3 (8.0) |
 | ricc2 memory | `$maxcor <MB>`; correlated runs only | §9.3 (8.0), §25.2.23 (8.0) |
 | ricc2 excitations | `$excitations` + `irrep=a multiplicity=1|3 nexc=<n>` (C1 irrep `a`) | §25.2.23 (8.0) |
@@ -75,7 +75,7 @@ TDDFT via escf is included on current-manual evidence.
   generator emits `PBE0` exactly as listed; it never emits `pbe0`.
 - **No default optimiser is promised for `jobex`.** TURBOMOLE 8.0
   (§5.1) describes statpt as jobex's default; 8.1 (§5.3) names aiopt.
-  The generator only documents `jobex` / `jobex -ri`.
+  The generator only documents `jobex` / `jobex -ri` / `jobex -level cc2`.
 - **`$closed shells` counts all electrons.** The occupation is derived
   from ΣZ − charge, but def2 basis sets carry ECPs for elements beyond
   Kr, where the explicit occupation would overcount. The option is

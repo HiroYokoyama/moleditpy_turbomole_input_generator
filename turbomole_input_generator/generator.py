@@ -88,6 +88,10 @@ DISPERSION_MODES = ["none", "disp3", "disp3-bj", "disp3-bj-abc", "disp4"]
 #: 8.0); the value is the model line inside the ``$ricc2`` group.
 CORR_METHODS = ["none", "mp2", "cc2", "adc(2)", "ccs", "cis", "cis(d)"]
 
+#: ricc2 models with ground-state gradients (section 25.2.23, 8.0), i.e.
+#: the ones ``jobex -level cc2`` can optimise.
+CORR_GRADIENT_METHODS = ("mp2", "cc2")
+
 #: Spin-scaling modes inside ``$ricc2`` (MP2 only, section 25.2.23).
 SCS_MODES = ["none", "scs", "sos"]
 
@@ -156,7 +160,7 @@ class TurbomoleSettings:
     """Settings for one TURBOMOLE job (famous-only scope, v0.1.0)."""
 
     title: str = ""
-    functional: str = "B3LYP"  # key of FUNCTIONALS; "HF" omits $dft
+    functional: str = "B3LYP"  # key of FUNCTIONALS; "HF" omits $dft; see reference
     basis: str = "def2-SVP"  # one of BASIS_SETS
     job: str = "sp"  # one of JOB_TYPES
     charge: int = 0
@@ -172,7 +176,7 @@ class TurbomoleSettings:
     scfdamp: bool = False  # $scfdamp with the manual's difficult-case values
     uhf: bool = False  # $uhf (unrestricted SCF)
     closed_shells: bool = False  # explicit $closed shells occupation (C1)
-    dispersion: str = "none"  # one of DISPERSION_MODES
+    dispersion: str = "none"  # one of DISPERSION_MODES (not with ricc2)
     corr: str = "none"  # one of CORR_METHODS ($ricc2 model)
     scs: str = "none"  # one of SCS_MODES (MP2 only)
     freeze: str = "none"  # one of FREEZE_MODES (correlated runs)
@@ -222,6 +226,20 @@ class TurbomoleSettings:
             raise ValueError(f"Unknown SCS mode {self.scs!r}; choose one of {SCS_MODES}")
         if self.scs != "none" and self.corr != "mp2":
             raise ValueError("$ricc2 scs/sos are only valid with MP2")
+        if self.job == "opt" and self.corr != "none":
+            if self.corr not in CORR_GRADIENT_METHODS:
+                raise ValueError(
+                    "Geometry optimisation with ricc2 is available for RI-MP2 "
+                    "and CC2 only. Optimise without a ricc2 model first, then "
+                    f"run {self.corr} as a single point"
+                )
+            if self.ri:
+                # The manual excludes RI-J references from ricc2 gradients
+                # (only no RI, or RI-JK, which this plugin does not write).
+                raise ValueError(
+                    "RI-MP2 and CC2 optimisations need an SCF without RI-J. "
+                    "Turn the RI approximation off"
+                )
         if self.freeze not in FREEZE_MODES:
             raise ValueError(
                 f"Unknown freeze mode {self.freeze!r}; choose one of {FREEZE_MODES}"
@@ -263,6 +281,16 @@ class TurbomoleSettings:
     def unpaired(self) -> int:
         """Number of unpaired electrons for $atomdens (multiplicity - 1)."""
         return self.multiplicity - 1
+
+    @property
+    def reference(self) -> str:
+        """The SCF method written to ``control`` (a key of FUNCTIONALS).
+
+        ricc2 is defined on an RHF or UHF reference, so a ricc2 model
+        overrides *functional*: Kohn-Sham orbitals would not give the
+        MP2, CC2, ... result that was asked for.
+        """
+        return "HF" if self.corr != "none" else self.functional
 
     def effective_denconv(self) -> float | None:
         """The $denconv to emit: explicit value wins; otherwise the
@@ -335,18 +363,21 @@ def format_control(atoms: Sequence, settings: TurbomoleSettings) -> str:
         # C1 symmetry: the single irrep is labelled "a" (section 25.2.10).
         lines.append("$closed shells")
         lines.append(f"   a 1-{electrons // 2} ( 2)")
-    functional = FUNCTIONALS[settings.functional]
+    functional = FUNCTIONALS[settings.reference]
     if functional is not None:
         lines.append("$dft")
         lines.append(f"   functional {functional}")
         lines.append(f"   gridsize {settings.gridsize}")
-    if settings.dispersion == "disp3":
+    # A correlated method describes dispersion itself: with ricc2 the
+    # correction would only be counted on top of it.
+    dispersion = settings.dispersion if settings.corr == "none" else "none"
+    if dispersion == "disp3":
         lines.append("$disp3")
-    elif settings.dispersion == "disp3-bj":
+    elif dispersion == "disp3-bj":
         lines.append("$disp3 -bj")
-    elif settings.dispersion == "disp3-bj-abc":
+    elif dispersion == "disp3-bj-abc":
         lines.append("$disp3 bj abc")
-    elif settings.dispersion == "disp4":
+    elif dispersion == "disp4":
         lines.append("$disp4")
     if settings.ri:
         lines.append("$rij")
@@ -368,7 +399,7 @@ def format_control(atoms: Sequence, settings: TurbomoleSettings) -> str:
         lines.append(f"   {settings.corr}")
         if settings.scs != "none":
             lines.append(f"   {settings.scs}")
-        if settings.job == "opt" and settings.corr in ("mp2", "cc2"):
+        if settings.job == "opt" and settings.corr in CORR_GRADIENT_METHODS:
             lines.append(f"   geoopt model={settings.corr}")
         if settings.freeze == "defcore":
             lines.append("$freeze")
@@ -457,6 +488,7 @@ def run_commands(settings: TurbomoleSettings) -> list[str]:
     describes statpt as the default while 8.1 names aiopt, so the
     generator deliberately does not pick one.
     """
+    settings.validate()
     scf = "ridft" if settings.ri else "dscf"
     post: list[str] = []
     if settings.corr != "none":
@@ -466,6 +498,12 @@ def run_commands(settings: TurbomoleSettings) -> list[str]:
     if settings.job == "sp":
         return [f"{scf} > {scf}.out"] + post
     if settings.job == "opt":
+        if settings.corr != "none":
+            # The default level of jobex is scf, which would optimise the
+            # HF geometry. "cc2" is the level for every ricc2 gradient,
+            # RI-MP2 too (sections 5.1 and 9.3, 8.0); $ricc2 geoopt names
+            # the model, and each cycle runs ricc2, so no extra step.
+            return ["jobex -level cc2 > jobex.out"] + post[1:]
         jobex = "jobex -ri" if settings.ri else "jobex"
         return [f"{jobex} > jobex.out"] + post
     if settings.job == "freq":
